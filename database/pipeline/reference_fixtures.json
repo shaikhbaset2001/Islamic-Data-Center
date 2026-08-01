@@ -1,0 +1,18 @@
+{
+  "_comment": "Stand-in for a live trusted source (e.g. a fetched Tanzil Uthmani export or sunnah.com API response). Keyed by kitab slug -> position_ref -> reference content. Swap LocalFixtureReferenceProvider for an HTTP-backed provider before running this pipeline against production data.",
+
+  "quran": {
+    "1:1": "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+    "1:2": "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ",
+    "1:3": "الرَّحْمَٰنِ الرَّحِيمِ",
+    "1:4": "مَالِكِ يَوْمِ الدِّينِ",
+    "1:5": "إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ",
+    "1:6": "اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ",
+    "1:7": "صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ"
+  },
+
+  "demo-hadith-sample": {
+    "_comment": "Deliberately reworded vs. the seeded row, to exercise the minor/major diff path. This kitab is explicitly non-authoritative demo content, so a synthetic mismatch here is safe and does not misrepresent any real hadith text.",
+    "demo:1": "[DEMO/PLACEHOLDER — NOT A VERIFIED HADITH TEXT] A narration often referenced regarding wiping over leather socks during wudu. Replace with an authentic, isnad-verified hadith text before publishing."
+  }
+}
