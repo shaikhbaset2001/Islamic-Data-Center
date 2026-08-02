@@ -39,6 +39,31 @@ proper per-scholar accounts backed by the `users` table and its
 real login form checking `users.api_key_hash`, with `users.role` gating
 which actions each account can take).
 
+## Database connection: DATABASE_URL vs. PG* vars
+
+`db.py` reads a single `DATABASE_URL` connection string when set — this is
+the expected configuration for a hosted deploy. If it's not set, it falls
+back to the `PGHOST`/`PGPORT`/`PGDATABASE`/`PGUSER`/`PGPASSWORD` vars, the
+same convention as `database/pipeline/verify_pipeline.py`, for local dev
+against a plain local Postgres.
+
+**`DATABASE_URL` must point at a pooled endpoint**, not a direct
+connection string — e.g.:
+
+- Neon: the connection string containing `-pooler` in the hostname (Neon
+  gives you both a direct and a pooled string; use the pooled one).
+- Supabase: the pooled connection string on **port 6543** (the "Transaction"
+  or "Session" pooler mode), not the direct port-5432 string.
+
+This matters because every Vercel function invocation is a fresh process.
+On top of using a pooled upstream endpoint, `db.py` also keeps a small
+in-process `psycopg2.pool.SimpleConnectionPool` (1-3 connections) alive for
+the lifetime of each warm process, so requests handled by the same process
+reuse connections instead of opening a new one every time. The two pools
+solve different problems (upstream: many serverless processes sharing a
+small Postgres connection limit; in-process: not re-connecting on every
+request within one process) and both matter here.
+
 ## Running locally
 
 Assumes `database/schema.sql` has already been applied and
@@ -53,6 +78,7 @@ export PGPORT=5432
 export PGDATABASE=islamic_data_center
 export PGUSER=idc_admin
 export PGPASSWORD=idc_dev_local
+# (or set DATABASE_URL instead of the PG* vars above — see "Database connection")
 
 # Required — see "Authentication" above
 export DASHBOARD_USER=admin
