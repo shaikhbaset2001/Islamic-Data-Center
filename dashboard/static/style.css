@@ -1,23 +1,359 @@
-body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #222; }
-nav a { margin-right: 1rem; font-weight: 600; }
-table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
-th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; vertical-align: top; }
-th { background: #f4f4f4; }
+/* Islamic Data Center — dashboard theme: "Ledger & Seal"
+   An archival/manuscript-room feel for a tool that verifies Quran/Hadith/
+   Fiqh text — not a generic SaaS admin panel. */
+
+:root {
+  --chassis: #151B18;       /* sidebar, nav, page background */
+  --chassis-line: #26312B;  /* hairline dividers on the dark chassis */
+  --parchment: #F3ECDC;     /* content cards */
+  --parchment-line: #DCD0B4;
+  --ink: #2A241A;           /* body text on parchment */
+  --verdigris: #1F5C4A;     /* primary actions/links; also status: published */
+  --verdigris-dark: #163F34;
+  --brass: #C9A227;         /* accent: active nav, rules, signature border */
+  --brass-soft: #E4C866;
+
+  --status-pending: #B08D57;
+  --status-verified: #3B5166;
+  --status-published: #1F5C4A;
+  --status-needs-review: #9B2C2C;
+  --status-rejected: #9B2C2C;
+
+  --font-serif-bn: "Noto Serif Bengali", serif;
+  --font-serif-ar: "Amiri", serif;
+  --font-sans: "Inter", "Noto Sans Bengali", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--chassis);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-serif-bn);
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0 0 0.6em;
+}
+
+.arabic {
+  direction: rtl;
+  font-family: var(--font-serif-ar);
+  font-size: 1.25rem;
+  line-height: 1.9;
+}
+
+a { color: var(--verdigris); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------
+   Signature element — used exactly once, atop the sidebar.
+   Two overlapping squares (rub-el-hizb style 8-point star), repeated.
+--------------------------------------------------------------------- */
+.signature-strip {
+  height: 22px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='22' viewBox='0 0 40 22'><g transform='translate(20,11)' fill='none' stroke='%23C9A227' stroke-width='1'><rect x='-6.5' y='-6.5' width='13' height='13'/><rect x='-6.5' y='-6.5' width='13' height='13' transform='rotate(45)'/></g></svg>");
+  background-repeat: repeat-x;
+  background-position: left center;
+  border-bottom: 1px solid var(--chassis-line);
+  flex-shrink: 0;
+}
+
+/* ---------------------------------------------------------------------
+   Shell layout
+--------------------------------------------------------------------- */
+.app-shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.sidebar {
+  width: 220px;
+  flex-shrink: 0;
+  background: var(--chassis);
+  color: var(--parchment);
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.sidebar-brand {
+  padding: 1.1rem 1.2rem 0.8rem;
+  font-family: var(--font-serif-bn);
+  border-bottom: 1px solid var(--chassis-line);
+}
+.sidebar-brand .brand-mark {
+  display: inline-block;
+  color: var(--brass);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  font-size: 0.8rem;
+}
+.sidebar-brand .brand-name {
+  display: block;
+  font-size: 1.05rem;
+  margin-top: 0.15rem;
+  color: var(--parchment);
+}
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  padding: 0.6rem 0;
+}
+.sidebar-nav a {
+  color: #C8CFC9;
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+  font-weight: 500;
+  padding: 0.6rem 1.2rem;
+  border-left: 3px solid transparent;
+}
+.sidebar-nav a:hover {
+  color: var(--parchment);
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.03);
+}
+.sidebar-nav a.active {
+  color: var(--brass-soft);
+  border-left-color: var(--brass);
+  background: rgba(201, 162, 39, 0.08);
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  padding: 2rem 2.4rem;
+}
+
+.page-header {
+  margin-bottom: 1.4rem;
+  color: var(--parchment);
+}
+.page-header h1 {
+  color: var(--brass-soft);
+}
+.page-header p.subtitle {
+  margin: 0.2rem 0 0;
+  color: #DCE6E2;
+  font-size: 0.9rem;
+}
+.page-header small.muted {
+  color: #9AA69E;
+}
+
+/* ---------------------------------------------------------------------
+   Cards / panels
+--------------------------------------------------------------------- */
+.card {
+  background: var(--parchment);
+  border: 1px solid var(--parchment-line);
+  border-radius: 6px;
+  padding: 1.4rem 1.6rem;
+  margin-bottom: 1.4rem;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.6rem;
+}
+.stat-card {
+  background: var(--parchment);
+  border: 1px solid var(--parchment-line);
+  border-radius: 6px;
+  padding: 1rem 1.2rem;
+}
+.stat-card .stat-value {
+  font-family: var(--font-serif-bn);
+  font-size: 1.9rem;
+  color: var(--verdigris);
+  display: block;
+}
+.stat-card .stat-label {
+  font-size: 0.8rem;
+  color: #6B6350;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.stat-card .stat-breakdown {
+  margin-top: 0.5rem;
+  font-size: 0.82rem;
+  color: #4A4536;
+}
+.stat-card .stat-breakdown span { margin-right: 0.6rem; white-space: nowrap; }
+
+/* ---------------------------------------------------------------------
+   Tables
+--------------------------------------------------------------------- */
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.6rem 0;
+}
+th, td {
+  border-bottom: 1px solid var(--parchment-line);
+  padding: 0.55rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #6B6350;
+  border-bottom: 2px solid var(--brass);
+}
+tr:last-child td { border-bottom: none; }
+
+code {
+  background: rgba(31, 92, 74, 0.08);
+  color: var(--verdigris-dark);
+  padding: 0.1rem 0.35rem;
+  border-radius: 3px;
+  font-size: 0.85em;
+}
+small.muted { color: #6B6350; }
+
+/* ---------------------------------------------------------------------
+   Status & result badges
+--------------------------------------------------------------------- */
+.status {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 3px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #fff;
+}
+.status-pending { background: var(--status-pending); }
+.status-verified { background: var(--status-verified); }
+.status-published { background: var(--status-published); }
+.status-needs_review { background: var(--status-needs-review); }
+.status-rejected {
+  background: var(--status-rejected);
+  text-decoration: line-through;
+  opacity: 0.75;
+}
+
+.result-match { color: var(--verdigris-dark); font-weight: 600; }
+.result-minor_diff { color: var(--status-pending); font-weight: 600; }
+.result-major_diff, .result-error { color: var(--status-needs-review); font-weight: 600; }
+
+.diff-summary {
+  white-space: pre-wrap;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 0.82rem;
+  background: #EAE1C8;
+  padding: 0.6rem;
+  border: 1px solid var(--parchment-line);
+  border-radius: 4px;
+}
+
+/* ---------------------------------------------------------------------
+   Flash messages
+--------------------------------------------------------------------- */
+.flash {
+  padding: 0.6rem 1rem;
+  margin: 0 0 1rem;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  font-size: 0.9rem;
+}
+.flash.success { background: #E4EEE7; color: var(--verdigris-dark); border-color: #BFD8CB; }
+.flash.error { background: #F3E1E1; color: #7A2323; border-color: #E0B9B9; }
+
+/* ---------------------------------------------------------------------
+   Forms
+--------------------------------------------------------------------- */
+fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #4A4536;
+  margin-bottom: 0.9rem;
+}
+input[type="text"], input[type="email"], input[type="password"], select, textarea {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  margin-top: 0.3rem;
+  padding: 0.45rem 0.6rem;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  color: var(--ink);
+  background: #FBF8EF;
+  border: 1px solid var(--parchment-line);
+  border-radius: 4px;
+}
+textarea { max-width: 640px; }
+
+button, input[type="submit"] {
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #fff;
+  background: var(--verdigris);
+  border: none;
+  border-radius: 4px;
+  padding: 0.5rem 1.1rem;
+  cursor: pointer;
+}
+button:hover, input[type="submit"]:hover { background: var(--verdigris-dark); }
+button.secondary {
+  background: transparent;
+  color: var(--verdigris-dark);
+  border: 1px solid var(--verdigris);
+}
+button.secondary:hover { background: rgba(31, 92, 74, 0.08); }
+button.danger { background: var(--status-needs-review); }
+button.danger:hover { background: #7A2323; }
+
 form.inline { display: inline; }
-.flash { padding: 0.6rem 1rem; margin: 0.5rem 0; border-radius: 4px; }
-.flash.success { background: #e6f4ea; color: #1a7a34; }
-.flash.error { background: #fbe7e7; color: #a12626; }
-.arabic { direction: rtl; font-family: "Traditional Arabic", "Amiri", serif; font-size: 1.2rem; }
-.status { padding: 0.15rem 0.5rem; border-radius: 3px; font-size: 0.85rem; }
-.status-pending { background: #fff4d6; }
-.status-verified { background: #d6ecff; }
-.status-published { background: #d6f5df; }
-.status-rejected { background: #fbe0e0; }
-.status-needs_review { background: #f0e0fb; }
-.result-match { color: #1a7a34; }
-.result-minor_diff { color: #9a7d09; }
-.result-major_diff, .result-error { color: #a12626; }
-fieldset { margin: 1rem 0; }
-.diff-summary { white-space: pre-wrap; font-family: monospace; font-size: 0.85rem; background: #fafafa; padding: 0.5rem; border: 1px solid #eee; }
-code { background: #f4f4f4; padding: 0.1rem 0.3rem; }
-small.muted { color: #777; }
+.form-row { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+.form-row > label { flex: 1; min-width: 180px; }
+
+hr.rule {
+  border: none;
+  border-top: 1px solid var(--brass);
+  margin: 1.6rem 0;
+  opacity: 0.5;
+}
+
+/* ---------------------------------------------------------------------
+   Responsive: sidebar collapses to a top bar under ~700px
+--------------------------------------------------------------------- */
+@media (max-width: 700px) {
+  .app-shell { flex-direction: column; }
+  .sidebar {
+    width: 100%;
+    height: auto;
+    position: static;
+  }
+  .sidebar-nav { flex-direction: row; flex-wrap: wrap; }
+  .sidebar-nav a { border-left: none; border-bottom: 3px solid transparent; }
+  .sidebar-nav a.active { border-left-color: transparent; border-bottom-color: var(--brass); }
+  .content { padding: 1.2rem 1rem; }
+  .signature-strip { background-size: 28px 16px; height: 16px; }
+}

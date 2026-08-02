@@ -1,60 +1,119 @@
 {% extends "base.html" %}
 {% block title %}{{ kitab.title_en }} — Islamic Data Center{% endblock %}
 {% block content %}
-<p><a href="{{ url_for('index') }}">&larr; All kitabs</a></p>
-<h1>{{ kitab.title_en }} <small class="muted">({{ kitab.slug }}, {{ kitab.kitab_type }})</small></h1>
-<p class="arabic">{{ kitab.title_ar or '' }}</p>
-<p>Category: {{ kitab.category_name_en }}</p>
+<p><a href="{{ url_for('kitabs') }}">&larr; All kitabs</a></p>
+<div class="page-header">
+  <h1>{{ kitab.title_en }} <small class="muted">({{ kitab.slug }}, {{ kitab.kitab_type }})</small></h1>
+  <p class="arabic">{{ kitab.title_ar or '' }}</p>
+</div>
 
-<h2>Texts ({{ texts|length }})</h2>
-<table>
-  <thead>
-    <tr><th>ID</th><th>position_ref</th><th>text_kind</th><th>lang</th><th>content preview</th><th>checksum</th><th>status</th></tr>
-  </thead>
-  <tbody>
-    {% for t in texts %}
-    <tr>
-      <td>{{ t.text_id }}{% if t.parent_text_id %}<br><small class="muted">parent: {{ t.parent_text_id }}</small>{% endif %}</td>
-      <td>{{ t.position_ref }}</td>
-      <td>{{ t.text_kind }}</td>
-      <td>{{ t.language_code }}</td>
-      <td class="{{ 'arabic' if t.language_code == 'ar' else '' }}">{{ t.content[:80] }}{{ '…' if t.content|length > 80 else '' }}</td>
-      <td><code>{{ t.content_checksum[:12] if t.content_checksum else '(none)' }}…</code></td>
-      <td><span class="status status-{{ t.status }}">{{ t.status }}</span></td>
-    </tr>
-    {% else %}
-    <tr><td colspan="7">No texts yet for this kitab — add one below.</td></tr>
-    {% endfor %}
-  </tbody>
-</table>
+<div class="card">
+  <h2>Texts ({{ texts|length }})</h2>
+  <form method="post" action="{{ url_for('verify_kitab', kitab_id=kitab.kitab_id) }}" class="inline">
+    <button type="submit" class="secondary">Run verification for this kitab</button>
+  </form>
+  <table>
+    <thead>
+      <tr><th>ID</th><th>position_ref</th><th>kind</th><th>lang</th><th>content</th><th>checksum</th><th>status</th><th>actions</th></tr>
+    </thead>
+    <tbody>
+      {% for t in texts %}
+      <tr>
+        <td>{{ t.text_id }}{% if t.parent_text_id %}<br><small class="muted">parent: {{ t.parent_text_id }}</small>{% endif %}</td>
+        <td>{{ t.position_ref }}</td>
+        <td>{{ t.text_kind }}</td>
+        <td>{{ t.language_code }}</td>
+        <td class="{{ 'arabic' if t.language_code == 'ar' else '' }}">{{ t.content[:80] }}{{ '…' if t.content|length > 80 else '' }}</td>
+        <td><code>{{ t.content_checksum[:12] if t.content_checksum else '(none)' }}…</code></td>
+        <td><span class="status status-{{ t.status }}">{{ t.status }}</span></td>
+        <td>
+          <details>
+            <summary>Edit</summary>
+            <form method="post" action="{{ url_for('edit_text', text_id=t.text_id) }}">
+              <input type="hidden" name="kitab_id" value="{{ kitab.kitab_id }}">
+              <label>language_code <input type="text" name="language_code" value="{{ t.language_code }}" required></label>
+              <label>position_ref <input type="text" name="position_ref" value="{{ t.position_ref }}" required></label>
+              <label>content<br><textarea name="content" rows="3">{{ t.content }}</textarea></label>
+              <button type="submit">Save</button>
+            </form>
+          </details>
+          <form method="post" action="{{ url_for('delete_text', text_id=t.text_id) }}" class="inline"
+                onsubmit="return confirm('Delete text_id={{ t.text_id }}?');">
+            <input type="hidden" name="kitab_id" value="{{ kitab.kitab_id }}">
+            <button type="submit" class="danger">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8">No texts yet for this kitab — add one below.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
 
-<h2>Add a text</h2>
-<form method="post" action="{{ url_for('create_text', kitab_id=kitab.kitab_id) }}">
-  <fieldset>
-    <label>text_kind
-      <select name="text_kind" id="text_kind" required onchange="toggleParentField()">
-        {% for kind in text_kinds %}
-        <option value="{{ kind }}">{{ kind }}</option>
-        {% endfor %}
-      </select>
-    </label><br><br>
+<div class="card">
+  <h2>Add a text</h2>
+  <form method="post" action="{{ url_for('create_text', kitab_id=kitab.kitab_id) }}">
+    <fieldset>
+      <div class="form-row">
+        <label>text_kind
+          <select name="text_kind" id="text_kind" required onchange="toggleParentField()">
+            {% for kind in text_kinds %}
+            <option value="{{ kind }}">{{ kind }}</option>
+            {% endfor %}
+          </select>
+        </label>
 
-    <label id="parent_label">parent_text_id (required for anything but 'original')
-      <select name="parent_text_id" id="parent_text_id">
-        <option value="">-- select the original this derives from --</option>
-        {% for o in originals %}
-        <option value="{{ o.text_id }}">#{{ o.text_id }} — {{ o.position_ref }} — {{ o.content[:40] }}</option>
-        {% endfor %}
-      </select>
-    </label><br><br>
+        <label id="parent_label">parent_text_id (required for anything but 'original')
+          <select name="parent_text_id" id="parent_text_id">
+            <option value="">-- select the original this derives from --</option>
+            {% for o in originals %}
+            <option value="{{ o.text_id }}">#{{ o.text_id }} — {{ o.position_ref }} — {{ o.content[:40] }}</option>
+            {% endfor %}
+          </select>
+        </label>
 
-    <label>language_code <input type="text" name="language_code" required placeholder="ar | en | bn"></label><br><br>
-    <label>position_ref <input type="text" name="position_ref" required placeholder="e.g. 1:8"></label><br><br>
-    <label>content<br><textarea name="content" rows="3" cols="60" required></textarea></label><br><br>
-    <button type="submit">Insert text</button>
-  </fieldset>
-</form>
-<p><small class="muted">content_checksum is not entered here — schema.sql's trg_texts_checksum trigger computes it on insert. The value the trigger set will be shown in the confirmation message above.</small></p>
+        <label>language_code <input type="text" name="language_code" required placeholder="ar | en | bn"></label>
+        <label>position_ref <input type="text" name="position_ref" required placeholder="e.g. 1:8"></label>
+      </div>
+      <label>content<br><textarea name="content" rows="3" required></textarea></label>
+      <button type="submit">Insert text</button>
+    </fieldset>
+  </form>
+  <p><small class="muted">content_checksum is not entered here — schema.sql's trg_texts_checksum trigger computes it on insert. The value the trigger set will be shown in the confirmation message above.</small></p>
+</div>
+
+<div class="card">
+  <h2>Edit kitab</h2>
+  <form method="post" action="{{ url_for('edit_kitab', kitab_id=kitab.kitab_id) }}">
+    <fieldset>
+      <div class="form-row">
+        <label>Category
+          <select name="category_id" required>
+            {% for c in categories %}
+            <option value="{{ c.category_id }}" {{ 'selected' if c.category_id == kitab.category_id }}>{{ c.name_en }} ({{ c.name_bn }})</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Slug <input type="text" name="slug" value="{{ kitab.slug }}" required></label>
+        <label>Kitab type <input type="text" name="kitab_type" value="{{ kitab.kitab_type }}" required></label>
+      </div>
+      <div class="form-row">
+        <label>Title (EN) <input type="text" name="title_en" value="{{ kitab.title_en }}" required></label>
+        <label>Title (AR) <input type="text" name="title_ar" value="{{ kitab.title_ar or '' }}" class="arabic"></label>
+        <label>Title (BN) <input type="text" name="title_bn" value="{{ kitab.title_bn or '' }}"></label>
+      </div>
+      <label>Description<br><textarea name="description" rows="3">{{ kitab.description or '' }}</textarea></label>
+      <button type="submit">Save kitab</button>
+    </fieldset>
+  </form>
+  <hr class="rule">
+  <form method="post" action="{{ url_for('delete_kitab', kitab_id=kitab.kitab_id) }}"
+        onsubmit="return confirm('Delete kitab {{ kitab.slug }}? Only works if it has zero texts.');">
+    <button type="submit" class="danger">Delete this kitab</button>
+    <small class="muted">Blocked if it still has any texts — you'll see why.</small>
+  </form>
+</div>
 
 <script>
 function toggleParentField() {

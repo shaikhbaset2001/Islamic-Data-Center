@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Authors — Islamic Data Center{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>Authors</h1>
+  <p class="subtitle">translator_author_id on translation/tafsir texts is drawn from this list.</p>
+</div>
+
+<div class="card">
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Name (EN)</th><th>Name (AR)</th><th>Name (BN)</th><th>Birth (H)</th><th>Death (H)</th><th>Bio</th></tr>
+    </thead>
+    <tbody>
+      {% for a in authors %}
+      <tr>
+        <td>{{ a.author_id }}</td>
+        <td>{{ a.name_en }}</td>
+        <td class="arabic">{{ a.name_ar or '' }}</td>
+        <td>{{ a.name_bn or '' }}</td>
+        <td>{{ a.birth_year_hijri or '' }}</td>
+        <td>{{ a.death_year_hijri or '' }}</td>
+        <td>{{ (a.bio or '')[:80] }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7">No authors yet — add one below.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Add an author</h2>
+  <form method="post" action="{{ url_for('create_author') }}">
+    <fieldset>
+      <div class="form-row">
+        <label>Name (EN) <input type="text" name="name_en" required></label>
+        <label>Name (AR) <input type="text" name="name_ar" class="arabic"></label>
+        <label>Name (BN) <input type="text" name="name_bn"></label>
+      </div>
+      <div class="form-row">
+        <label>Birth year (Hijri) <input type="number" name="birth_year_hijri"></label>
+        <label>Death year (Hijri) <input type="number" name="death_year_hijri"></label>
+      </div>
+      <label>Bio<br><textarea name="bio" rows="3"></textarea></label>
+      <button type="submit">Add author</button>
+    </fieldset>
+  </form>
+</div>
+{% endblock %}

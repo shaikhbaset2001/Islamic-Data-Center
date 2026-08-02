@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Scholars — Islamic Data Center{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>Scholars</h1>
+</div>
+
+<div class="card">
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Name (EN)</th><th>Name (BN)</th><th>Credentials</th><th>Affiliation</th><th>Email</th><th>Approvals</th><th>Status</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for s in scholars %}
+      <tr>
+        <td>{{ s.scholar_id }}</td>
+        <td>{{ s.name_en }}</td>
+        <td>{{ s.name_bn or '' }}</td>
+        <td>{{ s.credentials or '' }}</td>
+        <td>{{ s.affiliation or '' }}</td>
+        <td>{{ s.contact_email or '' }}</td>
+        <td>{{ s.approval_count }}</td>
+        <td>{% if s.is_active %}<span class="status status-published">active</span>{% else %}<span class="status status-rejected">inactive</span>{% endif %}</td>
+        <td>
+          <form method="post" action="{{ url_for('toggle_scholar', scholar_id=s.scholar_id) }}" class="inline">
+            <button type="submit" class="secondary">{{ 'Deactivate' if s.is_active else 'Activate' }}</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="9">No scholars yet — add one below.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Add a scholar</h2>
+  <form method="post" action="{{ url_for('create_scholar') }}">
+    <fieldset>
+      <div class="form-row">
+        <label>Name (EN) <input type="text" name="name_en" required></label>
+        <label>Name (BN) <input type="text" name="name_bn"></label>
+      </div>
+      <div class="form-row">
+        <label>Credentials <input type="text" name="credentials"></label>
+        <label>Affiliation <input type="text" name="affiliation"></label>
+        <label>Email <input type="email" name="contact_email"></label>
+      </div>
+      <button type="submit">Add scholar</button>
+    </fieldset>
+  </form>
+</div>
+{% endblock %}
