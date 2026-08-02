@@ -94,3 +94,28 @@ python3 dashboard/app.py
 - `/queue` — scholar verification queue (Bengali UI, per this project's
   convention for scholar/reviewer-facing screens), quick-add scholar form,
   and per-text approval submission.
+
+## Deploying to Vercel
+
+`dashboard/vercel.json` builds `app.py` with `@vercel/python` and
+`static/**` with `@vercel/static`, and routes `/static/*` straight to the
+static build output. **Set the Vercel project's Root Directory to
+`dashboard`** — every path in `vercel.json` is relative to that.
+
+Required env vars on the Vercel project: `DATABASE_URL` (pooled, see
+above), `DASHBOARD_USER`, `DASHBOARD_PASSWORD_HASH`, and `FLASK_SECRET_KEY`
+(a random value — `python3 -c "import secrets; print(secrets.token_hex(32))"`;
+without it the app falls back to a hardcoded dev secret, which is fine
+locally but must not be used in a public deployment since it's used to sign
+the flash-message session cookie).
+
+**Known local/Vercel behavior difference, checked deliberately rather than
+assumed:** locally, Flask's dev server routes every request — including
+`/static/style.css` — through the app, so it passes through the
+`before_request` auth hook like everything else. On Vercel, this
+`vercel.json` routes `/static/*` directly to the static build output,
+**bypassing `app.py` and its auth check entirely**. Today that's harmless —
+`static/style.css` has no sensitive content — but if anything non-public
+is ever added under `dashboard/static/`, either move it into an
+authenticated route served by `app.py` instead, or reconsider this routing
+rule.

@@ -3,31 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>{% block title %}Islamic Data Center — Dashboard{% endblock %}</title>
-<style>
-  body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #222; }
-  nav a { margin-right: 1rem; font-weight: 600; }
-  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
-  th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; vertical-align: top; }
-  th { background: #f4f4f4; }
-  form.inline { display: inline; }
-  .flash { padding: 0.6rem 1rem; margin: 0.5rem 0; border-radius: 4px; }
-  .flash.success { background: #e6f4ea; color: #1a7a34; }
-  .flash.error { background: #fbe7e7; color: #a12626; }
-  .arabic { direction: rtl; font-family: "Traditional Arabic", "Amiri", serif; font-size: 1.2rem; }
-  .status { padding: 0.15rem 0.5rem; border-radius: 3px; font-size: 0.85rem; }
-  .status-pending { background: #fff4d6; }
-  .status-verified { background: #d6ecff; }
-  .status-published { background: #d6f5df; }
-  .status-rejected { background: #fbe0e0; }
-  .status-needs_review { background: #f0e0fb; }
-  .result-match { color: #1a7a34; }
-  .result-minor_diff { color: #9a7d09; }
-  .result-major_diff, .result-error { color: #a12626; }
-  fieldset { margin: 1rem 0; }
-  .diff-summary { white-space: pre-wrap; font-family: monospace; font-size: 0.85rem; background: #fafafa; padding: 0.5rem; border: 1px solid #eee; }
-  code { background: #f4f4f4; padding: 0.1rem 0.3rem; }
-  small.muted { color: #777; }
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
 <nav>
