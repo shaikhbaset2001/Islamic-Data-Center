@@ -1,17 +1,29 @@
-# Scholar verification & raw data entry dashboard
+# Islamic Data Center — admin dashboard
 
-A small Flask app, server-rendered with Jinja2, doing two jobs against the
-schema in `database/schema.sql`:
+A small Flask app, server-rendered with Jinja2, themed "Ledger & Seal" (see
+`static/style.css`), covering most of `database/schema.sql` from the web:
 
-1. **Raw data entry** — create kitabs, and add `texts` rows under them.
-2. **Scholar verification queue** — review texts with status `pending`,
-   `verified`, or `needs_review`, see their `verify_pipeline.py`
-   verification history, and submit a `scholar_approvals` decision.
+1. **Overview** (`/`) — live stat counts, nothing hardcoded.
+2. **Kitabs** (`/kitabs`, `/kitabs/<id>`) — create/edit/delete kitabs, and
+   create/edit/delete their `texts` rows.
+3. **Authors** (`/authors`) — create/list; this is the source of the
+   `translator_author_id` dropdown for translation/tafsir texts.
+4. **Scholars** (`/scholars`) — create/list with real approval counts, and
+   an active/inactive toggle.
+5. **Verification queue** (`/queue`) — review texts with status `pending`,
+   `verified`, or `needs_review`, see their verification history, run
+   verification directly from the UI (reuses
+   `database/pipeline/verification_core.py` — the same code
+   `verify_pipeline.py`'s CLI uses, not a duplicate), and submit a
+   `scholar_approvals` decision.
 
 The app never computes `content_checksum` or sets `texts.status` directly —
 both are handled by triggers already defined in `database/schema.sql`
 (`trg_texts_checksum` and `trg_scholar_approvals_apply`). If either doesn't
 fire as expected, that's a schema bug, not something to patch around here.
+Kitab/text deletion follow the same principle: blocked with an explicit
+reason (still has texts / still referenced as `parent_text_id`) rather than
+a silent no-op or a cascading delete of real content.
 
 ## Authentication: HTTP Basic Auth (stopgap, not a real user system)
 
@@ -88,12 +100,16 @@ python3 dashboard/app.py
 # -> http://0.0.0.0:5050 (curl -u admin:change-me http://localhost:5050/)
 ```
 
-- `/` — list kitabs, create a new kitab.
-- `/kitabs/<id>` — list a kitab's texts, add a new text row (parent
-  dropdown required for every `text_kind` except `original`).
+- `/` — Overview stat cards.
+- `/kitabs` — list kitabs, create a new kitab.
+- `/kitabs/<id>` — list/edit/delete a kitab's texts, add a new text row
+  (parent dropdown required for every `text_kind` except `original`), edit
+  or delete the kitab itself, run verification for the whole kitab.
+- `/authors` — list/create authors.
+- `/scholars` — list/create scholars, toggle active/inactive.
 - `/queue` — scholar verification queue (Bengali UI, per this project's
-  convention for scholar/reviewer-facing screens), quick-add scholar form,
-  and per-text approval submission.
+  convention for scholar/reviewer-facing screens), run verification
+  per-text, and submit per-text approval decisions.
 
 ## Deploying to Vercel
 
