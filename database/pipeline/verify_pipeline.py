@@ -2,10 +2,21 @@
 """
 verify_pipeline.py — CLI entry point for the zero-error verification pipeline.
 
-The actual checksum/diff/promotion logic lives in verification_core.py,
-shared with the dashboard's in-UI "Run verification" action
-(dashboard/verification.py) so the two callers can never drift apart. See
-verification_core.py's module docstring for what the pipeline does.
+The actual checksum/diff/promotion logic lives in
+dashboard/verification_core.py, shared with the dashboard's in-UI "Run
+verification" action so the two callers can never drift apart. See that
+module's docstring for what the pipeline does.
+
+That module lives in dashboard/, not here, on purpose: dashboard/ is what
+actually gets deployed (e.g. to Vercel with Root Directory=dashboard),
+while this script is local/CLI-only and never deployed. Keeping the shared
+module on the deployed side and having this local-only script reach out to
+it — rather than the other way around — means the deployed app never has a
+dependency on a directory that isn't part of its own bundle. (An earlier
+version did it backwards and it broke production: the dashboard imported a
+module from database/pipeline/, which doesn't exist inside a Vercel
+deployment scoped to dashboard/, so every route crashed with
+ModuleNotFoundError at import time.)
 """
 
 from __future__ import annotations
@@ -13,10 +24,17 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from pathlib import Path
 
 import psycopg2
 
-from verification_core import DEFAULT_SOURCE_NAME, LocalFixtureReferenceProvider, VerificationOutcome, run
+# See the module docstring above for why this reaches into dashboard/
+# rather than the shared module living here.
+_DASHBOARD_DIR = Path(__file__).resolve().parent.parent.parent / "dashboard"
+if str(_DASHBOARD_DIR) not in sys.path:
+    sys.path.insert(0, str(_DASHBOARD_DIR))
+
+from verification_core import DEFAULT_SOURCE_NAME, LocalFixtureReferenceProvider, VerificationOutcome, run  # noqa: E402
 
 
 def print_report(outcomes: list[VerificationOutcome]) -> None:
