@@ -12,21 +12,30 @@ Two jobs, per the schema in database/schema.sql:
    directly from this app — trg_scholar_approvals_apply (schema.sql) flips
    it when that row is inserted.
 
-No authentication yet — see README.md.
+Every route requires HTTP Basic Auth — see auth.py and README.md. It is a
+stopgap, not a real per-scholar user system.
 """
+
+import os
 
 import psycopg2
 
 from flask import Flask, flash, redirect, render_template, request, url_for
 
+from auth import check_request_auth
 from db import get_connection
 
 app = Flask(__name__)
-app.secret_key = "dev-only-not-for-production"  # dashboard has no auth yet; see README.md
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "dev-only-not-for-production")
 
 TEXT_KINDS = ["original", "translation", "tafsir", "commentary", "transliteration"]
 QUEUE_STATUSES = ["pending", "verified", "needs_review"]
 APPROVAL_DECISIONS = ["approved", "rejected", "needs_review"]
+
+
+@app.before_request
+def _enforce_auth():
+    return check_request_auth()
 
 
 # -----------------------------------------------------------------------------

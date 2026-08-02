@@ -13,13 +13,31 @@ both are handled by triggers already defined in `database/schema.sql`
 (`trg_texts_checksum` and `trg_scholar_approvals_apply`). If either doesn't
 fire as expected, that's a schema bug, not something to patch around here.
 
-## Known gap: no authentication
+## Authentication: HTTP Basic Auth (stopgap, not a real user system)
 
-This dashboard has **no login and no access control**. Anyone who can reach
-it can insert data or record scholar approvals. It is intended for a
-local/dev environment only — do not deploy it anywhere reachable outside a
-trusted network until an auth layer (e.g. reusing `users.role` /
-`api_key_hash` from the schema, or a proper session-based login) is added.
+Every route is gated by HTTP Basic Auth (`auth.py`, enforced via a
+`before_request` hook — no route can accidentally skip it). Credentials are
+one shared username/password, checked against env vars:
+
+- `DASHBOARD_USER` — the username.
+- `DASHBOARD_PASSWORD_HASH` — the **SHA-256 hex digest** of the password,
+  never the plaintext password itself. Generate it with:
+
+  ```bash
+  python3 -c "import hashlib; print(hashlib.sha256(b'your-password-here').hexdigest())"
+  ```
+
+If either env var is missing, the app **fails closed** — every route
+returns `500` rather than silently becoming open access.
+
+This is deliberately minimal: one shared credential pair, SHA-256 without a
+per-user salt, no session/logout flow. It exists to stop the dashboard from
+being an open write-access endpoint on a public URL, nothing more. Before
+more than a couple of trusted people use this dashboard, replace it with
+proper per-scholar accounts backed by the `users` table and its
+`api_key_hash` column, already present in `database/schema.sql` (e.g. a
+real login form checking `users.api_key_hash`, with `users.role` gating
+which actions each account can take).
 
 ## Running locally
 
@@ -36,8 +54,12 @@ export PGDATABASE=islamic_data_center
 export PGUSER=idc_admin
 export PGPASSWORD=idc_dev_local
 
+# Required — see "Authentication" above
+export DASHBOARD_USER=admin
+export DASHBOARD_PASSWORD_HASH=$(python3 -c "import hashlib; print(hashlib.sha256(b'change-me').hexdigest())")
+
 python3 dashboard/app.py
-# -> http://0.0.0.0:5050
+# -> http://0.0.0.0:5050 (curl -u admin:change-me http://localhost:5050/)
 ```
 
 - `/` — list kitabs, create a new kitab.
