@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{{ kitab.title_en }} — Islamic Data Center{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">&larr; All kitabs</a></p>
+<h1>{{ kitab.title_en }} <small class="muted">({{ kitab.slug }}, {{ kitab.kitab_type }})</small></h1>
+<p class="arabic">{{ kitab.title_ar or '' }}</p>
+<p>Category: {{ kitab.category_name_en }}</p>
+
+<h2>Texts ({{ texts|length }})</h2>
+<table>
+  <thead>
+    <tr><th>ID</th><th>position_ref</th><th>text_kind</th><th>lang</th><th>content preview</th><th>checksum</th><th>status</th></tr>
+  </thead>
+  <tbody>
+    {% for t in texts %}
+    <tr>
+      <td>{{ t.text_id }}{% if t.parent_text_id %}<br><small class="muted">parent: {{ t.parent_text_id }}</small>{% endif %}</td>
+      <td>{{ t.position_ref }}</td>
+      <td>{{ t.text_kind }}</td>
+      <td>{{ t.language_code }}</td>
+      <td class="{{ 'arabic' if t.language_code == 'ar' else '' }}">{{ t.content[:80] }}{{ '…' if t.content|length > 80 else '' }}</td>
+      <td><code>{{ t.content_checksum[:12] if t.content_checksum else '(none)' }}…</code></td>
+      <td><span class="status status-{{ t.status }}">{{ t.status }}</span></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7">No texts yet for this kitab — add one below.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<h2>Add a text</h2>
+<form method="post" action="{{ url_for('create_text', kitab_id=kitab.kitab_id) }}">
+  <fieldset>
+    <label>text_kind
+      <select name="text_kind" id="text_kind" required onchange="toggleParentField()">
+        {% for kind in text_kinds %}
+        <option value="{{ kind }}">{{ kind }}</option>
+        {% endfor %}
+      </select>
+    </label><br><br>
+
+    <label id="parent_label">parent_text_id (required for anything but 'original')
+      <select name="parent_text_id" id="parent_text_id">
+        <option value="">-- select the original this derives from --</option>
+        {% for o in originals %}
+        <option value="{{ o.text_id }}">#{{ o.text_id }} — {{ o.position_ref }} — {{ o.content[:40] }}</option>
+        {% endfor %}
+      </select>
+    </label><br><br>
+
+    <label>language_code <input type="text" name="language_code" required placeholder="ar | en | bn"></label><br><br>
+    <label>position_ref <input type="text" name="position_ref" required placeholder="e.g. 1:8"></label><br><br>
+    <label>content<br><textarea name="content" rows="3" cols="60" required></textarea></label><br><br>
+    <button type="submit">Insert text</button>
+  </fieldset>
+</form>
+<p><small class="muted">content_checksum is not entered here — schema.sql's trg_texts_checksum trigger computes it on insert. The value the trigger set will be shown in the confirmation message above.</small></p>
+
+<script>
+function toggleParentField() {
+  var kind = document.getElementById('text_kind').value;
+  var parentField = document.getElementById('parent_text_id');
+  var parentLabel = document.getElementById('parent_label');
+  if (kind === 'original') {
+    parentField.disabled = true;
+    parentField.value = '';
+    parentLabel.style.opacity = '0.5';
+  } else {
+    parentField.disabled = false;
+    parentField.required = true;
+    parentLabel.style.opacity = '1';
+  }
+}
+document.addEventListener('DOMContentLoaded', toggleParentField);
+</script>
+{% endblock %}
