@@ -12,21 +12,30 @@ Two jobs, per the schema in database/schema.sql:
    directly from this app — trg_scholar_approvals_apply (schema.sql) flips
    it when that row is inserted.
 
-No authentication yet — see README.md.
+Every route requires HTTP Basic Auth — see auth.py and README.md. It is a
+stopgap, not a real per-scholar user system.
 """
+
+import os
 
 import psycopg2
 
 from flask import Flask, flash, redirect, render_template, request, url_for
 
-from db import get_connection
+from auth import check_request_auth
+from db import get_db_connection
 
 app = Flask(__name__)
-app.secret_key = "dev-only-not-for-production"  # dashboard has no auth yet; see README.md
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "dev-only-not-for-production")
 
 TEXT_KINDS = ["original", "translation", "tafsir", "commentary", "transliteration"]
 QUEUE_STATUSES = ["pending", "verified", "needs_review"]
 APPROVAL_DECISIONS = ["approved", "rejected", "needs_review"]
+
+
+@app.before_request
+def _enforce_auth():
+    return check_request_auth()
 
 
 # -----------------------------------------------------------------------------
@@ -35,8 +44,7 @@ APPROVAL_DECISIONS = ["approved", "rejected", "needs_review"]
 
 @app.route("/")
 def index():
-    conn = get_connection()
-    try:
+    with get_db_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -52,8 +60,6 @@ def index():
 
             cur.execute("SELECT category_id, name_en, name_bn FROM categories ORDER BY sort_order;")
             categories = cur.fetchall()
-    finally:
-        conn.close()
     return render_template("index.html", kitabs=kitabs, categories=categories)
 
 
@@ -72,32 +78,29 @@ def create_kitab():
         flash("Category, slug, title_en, and kitab_type are required.", "error")
         return redirect(url_for("index"))
 
-    conn = get_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO kitabs (category_id, slug, title_en, title_ar, title_bn, kitab_type, description)
-                VALUES (%(category_id)s, %(slug)s, %(title_en)s, %(title_ar)s, %(title_bn)s, %(kitab_type)s, %(description)s)
-                RETURNING kitab_id;
-                """,
-                fields,
-            )
-            kitab_id = cur.fetchone()["kitab_id"]
-        conn.commit()
-        flash(f"Created kitab '{fields['title_en']}' (kitab_id={kitab_id}).", "success")
-    except psycopg2.Error as e:
-        conn.rollback()
-        flash(f"Could not create kitab: {e.pgerror or e}", "error")
-    finally:
-        conn.close()
+    with get_db_connection() as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO kitabs (category_id, slug, title_en, title_ar, title_bn, kitab_type, description)
+                    VALUES (%(category_id)s, %(slug)s, %(title_en)s, %(title_ar)s, %(title_bn)s, %(kitab_type)s, %(description)s)
+                    RETURNING kitab_id;
+                    """,
+                    fields,
+                )
+                kitab_id = cur.fetchone()["kitab_id"]
+            conn.commit()
+            flash(f"Created kitab '{fields['title_en']}' (kitab_id={kitab_id}).", "success")
+        except psycopg2.Error as e:
+            conn.rollback()
+            flash(f"Could not create kitab: {e.pgerror or e}", "error")
     return redirect(url_for("index"))
 
 
 @app.route("/kitabs/<int:kitab_id>")
 def kitab_detail(kitab_id):
-    conn = get_connection()
-    try:
+    with get_db_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -135,8 +138,6 @@ def kitab_detail(kitab_id):
                 (kitab_id,),
             )
             originals = cur.fetchall()
-    finally:
-        conn.close()
     return render_template(
         "kitab_detail.html", kitab=kitab, texts=texts, originals=originals, text_kinds=TEXT_KINDS
     )
@@ -166,28 +167,26 @@ def create_text(kitab_id):
             return redirect(url_for("kitab_detail", kitab_id=kitab_id))
         parent_text_id = int(parent_text_id_raw)
 
-    conn = get_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO texts (kitab_id, parent_text_id, text_kind, language_code, position_ref, content)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                RETURNING text_id, content_checksum;
-                """,
-                (kitab_id, parent_text_id, text_kind, language_code, position_ref, content),
+    with get_db_connection() as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO texts (kitab_id, parent_text_id, text_kind, language_code, position_ref, content)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    RETURNING text_id, content_checksum;
+                    """,
+                    (kitab_id, parent_text_id, text_kind, language_code, position_ref, content),
+                )
+                new_row = cur.fetchone()
+            conn.commit()
+            flash(
+                f"Inserted text_id={new_row['text_id']} — checksum set by trigger: {new_row['content_checksum']}",
+                "success",
             )
-            new_row = cur.fetchone()
-        conn.commit()
-        flash(
-            f"Inserted text_id={new_row['text_id']} — checksum set by trigger: {new_row['content_checksum']}",
-            "success",
-        )
-    except psycopg2.Error as e:
-        conn.rollback()
-        flash(f"Could not insert text: {e.pgerror or e}", "error")
-    finally:
-        conn.close()
+        except psycopg2.Error as e:
+            conn.rollback()
+            flash(f"Could not insert text: {e.pgerror or e}", "error")
     return redirect(url_for("kitab_detail", kitab_id=kitab_id))
 
 
@@ -197,8 +196,7 @@ def create_text(kitab_id):
 
 @app.route("/queue")
 def queue():
-    conn = get_connection()
-    try:
+    with get_db_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -232,8 +230,6 @@ def queue():
 
             cur.execute("SELECT scholar_id, name_en, name_bn FROM scholars WHERE is_active ORDER BY name_en;")
             scholars = cur.fetchall()
-    finally:
-        conn.close()
     return render_template(
         "queue.html", queue_items=queue_items, scholars=scholars, decisions=APPROVAL_DECISIONS
     )
@@ -252,25 +248,23 @@ def create_scholar():
         flash("নাম (name_en) আবশ্যক।", "error")
         return redirect(url_for("queue"))
 
-    conn = get_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO scholars (name_en, name_bn, credentials, affiliation, contact_email)
-                VALUES (%(name_en)s, %(name_bn)s, %(credentials)s, %(affiliation)s, %(contact_email)s)
-                RETURNING scholar_id;
-                """,
-                fields,
-            )
-            scholar_id = cur.fetchone()["scholar_id"]
-        conn.commit()
-        flash(f"নতুন স্কলার যোগ হয়েছে: {fields['name_en']} (scholar_id={scholar_id})", "success")
-    except psycopg2.Error as e:
-        conn.rollback()
-        flash(f"স্কলার যোগ করা যায়নি: {e.pgerror or e}", "error")
-    finally:
-        conn.close()
+    with get_db_connection() as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO scholars (name_en, name_bn, credentials, affiliation, contact_email)
+                    VALUES (%(name_en)s, %(name_bn)s, %(credentials)s, %(affiliation)s, %(contact_email)s)
+                    RETURNING scholar_id;
+                    """,
+                    fields,
+                )
+                scholar_id = cur.fetchone()["scholar_id"]
+            conn.commit()
+            flash(f"নতুন স্কলার যোগ হয়েছে: {fields['name_en']} (scholar_id={scholar_id})", "success")
+        except psycopg2.Error as e:
+            conn.rollback()
+            flash(f"স্কলার যোগ করা যায়নি: {e.pgerror or e}", "error")
     return redirect(url_for("queue"))
 
 
@@ -285,34 +279,32 @@ def create_approval():
         flash("text_id, scholar_id, এবং সিদ্ধান্ত (decision) আবশ্যক।", "error")
         return redirect(url_for("queue"))
 
-    conn = get_connection()
-    try:
-        with conn.cursor() as cur:
-            # texts.status is NOT set here — trg_scholar_approvals_apply (schema.sql)
-            # flips it as a side effect of this INSERT.
-            cur.execute(
-                """
-                INSERT INTO scholar_approvals (text_id, scholar_id, decision, notes)
-                VALUES (%s, %s, %s, %s)
-                RETURNING approval_id;
-                """,
-                (int(text_id), int(scholar_id), decision, notes),
-            )
-            approval_id = cur.fetchone()["approval_id"]
+    with get_db_connection() as conn:
+        try:
+            with conn.cursor() as cur:
+                # texts.status is NOT set here — trg_scholar_approvals_apply (schema.sql)
+                # flips it as a side effect of this INSERT.
+                cur.execute(
+                    """
+                    INSERT INTO scholar_approvals (text_id, scholar_id, decision, notes)
+                    VALUES (%s, %s, %s, %s)
+                    RETURNING approval_id;
+                    """,
+                    (int(text_id), int(scholar_id), decision, notes),
+                )
+                approval_id = cur.fetchone()["approval_id"]
 
-            cur.execute("SELECT status FROM texts WHERE text_id = %s;", (int(text_id),))
-            new_status = cur.fetchone()["status"]
-        conn.commit()
-        flash(
-            f"অনুমোদন রেকর্ড হয়েছে (approval_id={approval_id})। "
-            f"ট্রিগার text_id={text_id}-এর status পরিবর্তন করেছে -> '{new_status}'.",
-            "success",
-        )
-    except psycopg2.Error as e:
-        conn.rollback()
-        flash(f"অনুমোদন সংরক্ষণ করা যায়নি: {e.pgerror or e}", "error")
-    finally:
-        conn.close()
+                cur.execute("SELECT status FROM texts WHERE text_id = %s;", (int(text_id),))
+                new_status = cur.fetchone()["status"]
+            conn.commit()
+            flash(
+                f"অনুমোদন রেকর্ড হয়েছে (approval_id={approval_id})। "
+                f"ট্রিগার text_id={text_id}-এর status পরিবর্তন করেছে -> '{new_status}'.",
+                "success",
+            )
+        except psycopg2.Error as e:
+            conn.rollback()
+            flash(f"অনুমোদন সংরক্ষণ করা যায়নি: {e.pgerror or e}", "error")
     return redirect(url_for("queue"))
 
 
