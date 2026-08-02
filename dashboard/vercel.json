@@ -5,7 +5,7 @@
       "src": "app.py",
       "use": "@vercel/python",
       "config": {
-        "includeFiles": "../database/pipeline/**"
+        "includeFiles": "reference_fixtures.json"
       }
     },
     { "src": "static/**", "use": "@vercel/static" }

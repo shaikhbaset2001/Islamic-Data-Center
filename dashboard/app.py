@@ -8,8 +8,8 @@ Covers most of the schema in database/schema.sql from the web UI:
 - Scholars: create, list with approval counts, activate/deactivate.
 - Verification queue: review pending/verified/needs_review texts, see their
   verify_pipeline.py verification_log history, run verification directly
-  from the UI (dashboard/verification.py, which reuses
-  database/pipeline/verification_core.py — no duplicated diff logic), and
+  from the UI (verification_core.py, imported here directly since it lives
+  in this same directory — no duplicated diff logic), and
   submit a scholar_approvals decision.
 
 Two invariants preserved everywhere in this file:
@@ -32,7 +32,7 @@ from flask import Flask, flash, redirect, render_template, request, url_for
 
 from auth import check_request_auth
 from db import get_db_connection
-import verification
+import verification_core
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "dev-only-not-for-production")
@@ -382,16 +382,16 @@ def _flash_verification_outcomes(outcomes, redirect_endpoint, **redirect_kwargs)
 @app.route("/texts/<int:text_id>/verify", methods=["POST"])
 def verify_text(text_id):
     with get_db_connection() as conn:
-        provider = verification.LocalFixtureReferenceProvider()
-        outcomes = verification.run(conn, provider, text_id=text_id, checked_by="dashboard")
+        provider = verification_core.LocalFixtureReferenceProvider()
+        outcomes = verification_core.run(conn, provider, text_id=text_id, checked_by="dashboard")
     return _flash_verification_outcomes(outcomes, "queue")
 
 
 @app.route("/kitabs/<int:kitab_id>/verify", methods=["POST"])
 def verify_kitab(kitab_id):
     with get_db_connection() as conn:
-        provider = verification.LocalFixtureReferenceProvider()
-        outcomes = verification.run(conn, provider, kitab_id=kitab_id, checked_by="dashboard")
+        provider = verification_core.LocalFixtureReferenceProvider()
+        outcomes = verification_core.run(conn, provider, kitab_id=kitab_id, checked_by="dashboard")
     return _flash_verification_outcomes(outcomes, "queue")
 
 

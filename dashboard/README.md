@@ -12,10 +12,33 @@ A small Flask app, server-rendered with Jinja2, themed "Ledger & Seal" (see
    an active/inactive toggle.
 5. **Verification queue** (`/queue`) — review texts with status `pending`,
    `verified`, or `needs_review`, see their verification history, run
-   verification directly from the UI (reuses
-   `database/pipeline/verification_core.py` — the same code
-   `verify_pipeline.py`'s CLI uses, not a duplicate), and submit a
-   `scholar_approvals` decision.
+   verification directly from the UI (reuses `verification_core.py`, in
+   this same directory — the same code `database/pipeline/verify_pipeline.py`'s
+   CLI uses, not a duplicate; see "Why verification_core.py lives here"
+   below), and submit a `scholar_approvals` decision.
+
+## Why verification_core.py lives here, not in database/pipeline/
+
+`verification_core.py` is the single implementation of the checksum/diff/
+promotion logic, used by both this app and the CLI script
+`database/pipeline/verify_pipeline.py`. It lives inside `dashboard/`
+because **dashboard/ is what actually gets deployed** (e.g. to Vercel with
+Root Directory=`dashboard`), while `verify_pipeline.py` is a local/CLI-only
+script that is never deployed. `verify_pipeline.py` reaches into
+`dashboard/` via an explicit `sys.path` insertion to import it; `app.py`
+just imports it directly, same-directory.
+
+This the opposite of an earlier version, which put the shared module in
+`database/pipeline/` and had the dashboard reach out to it — that broke in
+production: a Vercel deployment scoped to Root Directory=`dashboard` only
+bundles files inside `dashboard/`, so the cross-directory import raised
+`ModuleNotFoundError` the moment `app.py` loaded, which crashed every
+route (`FUNCTION_INVOCATION_FAILED`), including the home page, since the
+error happened at import time before any route could even run. If you're
+adding a new shared module or file `app.py` needs at runtime (including
+non-`.py` files like `reference_fixtures.json`), keep it inside
+`dashboard/` and add it to `vercel.json`'s `includeFiles` if it's not a
+`.py` file — never add a new reach outside this directory.
 
 The app never computes `content_checksum` or sets `texts.status` directly —
 both are handled by triggers already defined in `database/schema.sql`

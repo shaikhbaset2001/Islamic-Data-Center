@@ -1,8 +1,19 @@
 """Shared verification logic for Islamic Data Center.
 
-Used by both verify_pipeline.py (the CLI/cron entry point) and the
-dashboard's in-UI "Run verification" button (dashboard/verification.py) —
-one implementation, two callers, so the checksum/diff/promotion rules can
+This module lives inside dashboard/ on purpose: dashboard/app.py imports it
+directly (a same-directory import), and database/pipeline/verify_pipeline.py
+reaches it via an explicit sys.path insertion (see that file) since it is
+never deployed — verify_pipeline.py is a local/CLI-only script, while
+dashboard/ is what actually gets bundled and deployed (e.g. to Vercel, with
+Root Directory=dashboard). A previous version of this split it the other
+way (module in database/pipeline/, dashboard reaching out to it) and that
+broke in production: Vercel's Root Directory scoping only bundles files
+inside dashboard/, so the cross-directory sys.path import raised
+ModuleNotFoundError at app.py's import time, crashing every route
+(FUNCTION_INVOCATION_FAILED). Keep the shared module on the deployed side
+of that boundary, not the other way around.
+
+One implementation, two callers, so the checksum/diff/promotion rules can
 never drift between the terminal script and the web UI.
 
 For every `texts` row with status='pending' belonging to a Quran/Hadith
