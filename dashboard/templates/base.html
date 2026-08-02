@@ -2,20 +2,37 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Islamic Data Center — Dashboard{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Inter:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-<nav>
-  <a href="{{ url_for('index') }}">কিতাব / Kitabs</a>
-  <a href="{{ url_for('queue') }}">যাচাই সারি / Verification Queue</a>
-</nav>
-<hr>
-{% with messages = get_flashed_messages(with_categories=true) %}
-  {% for category, message in messages %}
-    <div class="flash {{ category }}">{{ message }}</div>
-  {% endfor %}
-{% endwith %}
-{% block content %}{% endblock %}
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="signature-strip" aria-hidden="true"></div>
+    <div class="sidebar-brand">
+      <span class="brand-mark">IDC</span>
+      <span class="brand-name">Islamic Data Center</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="{{ url_for('overview') }}" class="{{ 'active' if request.endpoint == 'overview' }}">Overview</a>
+      <a href="{{ url_for('kitabs') }}" class="{{ 'active' if request.endpoint in ('kitabs', 'kitab_detail') }}">Kitabs</a>
+      <a href="{{ url_for('queue') }}" class="{{ 'active' if request.endpoint == 'queue' }}">Verification Queue</a>
+      <a href="{{ url_for('scholars') }}" class="{{ 'active' if request.endpoint == 'scholars' }}">Scholars</a>
+      <a href="{{ url_for('authors') }}" class="{{ 'active' if request.endpoint == 'authors' }}">Authors</a>
+    </nav>
+  </aside>
+  <main class="content">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
 </body>
 </html>
