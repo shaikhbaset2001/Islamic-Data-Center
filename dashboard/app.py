@@ -1,16 +1,24 @@
-"""Islamic Data Center — scholar verification & raw data entry dashboard.
+"""Islamic Data Center — admin dashboard.
 
-Two jobs, per the schema in database/schema.sql:
+Covers most of the schema in database/schema.sql from the web UI:
 
-1. Raw data entry: create kitabs, and add `texts` rows under them. Content
-   checksums are never computed here — database/schema.sql already has a
-   BEFORE INSERT/UPDATE trigger (trg_texts_checksum) for that.
+- Overview: real-time stat counts.
+- Kitabs: create/edit/delete, plus their `texts` rows (create/edit/delete).
+- Authors: create (needed as the translator_author_id dropdown source).
+- Scholars: create, list with approval counts, activate/deactivate.
+- Verification queue: review pending/verified/needs_review texts, see their
+  verify_pipeline.py verification_log history, run verification directly
+  from the UI (dashboard/verification.py, which reuses
+  database/pipeline/verification_core.py — no duplicated diff logic), and
+  submit a scholar_approvals decision.
 
-2. Scholar verification queue: show texts awaiting a decision, with their
-   database/pipeline/verify_pipeline.py verification_log history, and let a
-   scholar record a scholar_approvals row. texts.status is never set
-   directly from this app — trg_scholar_approvals_apply (schema.sql) flips
-   it when that row is inserted.
+Two invariants preserved everywhere in this file:
+  1. `content_checksum` is never set by this app — database/schema.sql's
+     trg_texts_checksum (BEFORE INSERT/UPDATE OF content) computes it.
+  2. `texts.status` is never set directly by this app — it only ever
+     changes as a side effect of trg_scholar_approvals_apply (via a
+     scholar_approvals insert) or the verification run promoting an exact
+     match from 'pending' to 'verified'.
 
 Every route requires HTTP Basic Auth — see auth.py and README.md. It is a
 stopgap, not a real per-scholar user system.
@@ -24,6 +32,7 @@ from flask import Flask, flash, redirect, render_template, request, url_for
 
 from auth import check_request_auth
 from db import get_db_connection
+import verification
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "dev-only-not-for-production")
@@ -31,6 +40,7 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY", "dev-only-not-for-production
 TEXT_KINDS = ["original", "translation", "tafsir", "commentary", "transliteration"]
 QUEUE_STATUSES = ["pending", "verified", "needs_review"]
 APPROVAL_DECISIONS = ["approved", "rejected", "needs_review"]
+ALL_STATUSES = ["pending", "verified", "published", "needs_review", "rejected"]
 
 
 @app.before_request
@@ -39,28 +49,60 @@ def _enforce_auth():
 
 
 # -----------------------------------------------------------------------------
-# 1. Raw data entry
+# Overview
 # -----------------------------------------------------------------------------
 
 @app.route("/")
-def index():
+def overview():
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT count(*) AS n FROM kitabs;")
+            kitab_count = cur.fetchone()["n"]
+
+            cur.execute("SELECT status, count(*) AS n FROM texts GROUP BY status;")
+            status_counts = {row["status"]: row["n"] for row in cur.fetchall()}
+            text_count = sum(status_counts.values())
+
+            cur.execute("SELECT count(*) AS n FROM scholars;")
+            scholar_count = cur.fetchone()["n"]
+
+            cur.execute("SELECT count(*) AS n FROM scholar_approvals;")
+            approval_count = cur.fetchone()["n"]
+    return render_template(
+        "overview.html",
+        kitab_count=kitab_count,
+        text_count=text_count,
+        status_counts=status_counts,
+        all_statuses=ALL_STATUSES,
+        scholar_count=scholar_count,
+        approval_count=approval_count,
+    )
+
+
+# -----------------------------------------------------------------------------
+# Kitabs
+# -----------------------------------------------------------------------------
+
+@app.route("/kitabs")
+def kitabs():
     with get_db_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
                 SELECT k.kitab_id, k.slug, k.title_en, k.title_ar, k.title_bn,
                        k.kitab_type, k.total_units,
-                       c.name_en AS category_name_en, c.name_bn AS category_name_bn
+                       c.name_en AS category_name_en, c.name_bn AS category_name_bn,
+                       (SELECT count(*) FROM texts t WHERE t.kitab_id = k.kitab_id) AS text_count
                 FROM kitabs k
                 JOIN categories c ON c.category_id = k.category_id
                 ORDER BY c.sort_order, k.title_en;
                 """
             )
-            kitabs = cur.fetchall()
+            kitab_rows = cur.fetchall()
 
             cur.execute("SELECT category_id, name_en, name_bn FROM categories ORDER BY sort_order;")
             categories = cur.fetchall()
-    return render_template("index.html", kitabs=kitabs, categories=categories)
+    return render_template("kitabs.html", kitabs=kitab_rows, categories=categories)
 
 
 @app.route("/kitabs", methods=["POST"])
@@ -76,7 +118,7 @@ def create_kitab():
     }
     if not fields["category_id"] or not fields["slug"] or not fields["title_en"] or not fields["kitab_type"]:
         flash("Category, slug, title_en, and kitab_type are required.", "error")
-        return redirect(url_for("index"))
+        return redirect(url_for("kitabs"))
 
     with get_db_connection() as conn:
         try:
@@ -95,7 +137,68 @@ def create_kitab():
         except psycopg2.Error as e:
             conn.rollback()
             flash(f"Could not create kitab: {e.pgerror or e}", "error")
-    return redirect(url_for("index"))
+    return redirect(url_for("kitabs"))
+
+
+@app.route("/kitabs/<int:kitab_id>/edit", methods=["POST"])
+def edit_kitab(kitab_id):
+    fields = {
+        "kitab_id": kitab_id,
+        "category_id": request.form.get("category_id"),
+        "slug": request.form.get("slug", "").strip(),
+        "title_en": request.form.get("title_en", "").strip(),
+        "title_ar": request.form.get("title_ar", "").strip() or None,
+        "title_bn": request.form.get("title_bn", "").strip() or None,
+        "kitab_type": request.form.get("kitab_type", "").strip(),
+        "description": request.form.get("description", "").strip() or None,
+    }
+    if not fields["category_id"] or not fields["slug"] or not fields["title_en"] or not fields["kitab_type"]:
+        flash("Category, slug, title_en, and kitab_type are required.", "error")
+        return redirect(url_for("kitab_detail", kitab_id=kitab_id))
+
+    with get_db_connection() as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE kitabs
+                    SET category_id = %(category_id)s, slug = %(slug)s, title_en = %(title_en)s,
+                        title_ar = %(title_ar)s, title_bn = %(title_bn)s, kitab_type = %(kitab_type)s,
+                        description = %(description)s
+                    WHERE kitab_id = %(kitab_id)s;
+                    """,
+                    fields,
+                )
+            conn.commit()
+            flash(f"Updated kitab_id={kitab_id}.", "success")
+        except psycopg2.Error as e:
+            conn.rollback()
+            flash(f"Could not update kitab: {e.pgerror or e}", "error")
+    return redirect(url_for("kitab_detail", kitab_id=kitab_id))
+
+
+@app.route("/kitabs/<int:kitab_id>/delete", methods=["POST"])
+def delete_kitab(kitab_id):
+    with get_db_connection() as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT count(*) AS n FROM texts WHERE kitab_id = %s;", (kitab_id,))
+                text_count = cur.fetchone()["n"]
+                if text_count > 0:
+                    flash(
+                        f"Cannot delete kitab_id={kitab_id}: it still has {text_count} text row(s). "
+                        f"Delete or move those first.",
+                        "error",
+                    )
+                    return redirect(url_for("kitabs"))
+
+                cur.execute("DELETE FROM kitabs WHERE kitab_id = %s;", (kitab_id,))
+            conn.commit()
+            flash(f"Deleted kitab_id={kitab_id}.", "success")
+        except psycopg2.Error as e:
+            conn.rollback()
+            flash(f"Could not delete kitab: {e.pgerror or e}", "error")
+    return redirect(url_for("kitabs"))
 
 
 @app.route("/kitabs/<int:kitab_id>")
@@ -105,7 +208,7 @@ def kitab_detail(kitab_id):
             cur.execute(
                 """
                 SELECT k.kitab_id, k.slug, k.title_en, k.title_ar, k.title_bn, k.kitab_type,
-                       c.name_en AS category_name_en
+                       k.description, k.category_id, c.name_en AS category_name_en
                 FROM kitabs k JOIN categories c ON c.category_id = k.category_id
                 WHERE k.kitab_id = %s;
                 """,
@@ -114,7 +217,10 @@ def kitab_detail(kitab_id):
             kitab = cur.fetchone()
             if kitab is None:
                 flash(f"No kitab with kitab_id={kitab_id}.", "error")
-                return redirect(url_for("index"))
+                return redirect(url_for("kitabs"))
+
+            cur.execute("SELECT category_id, name_en, name_bn FROM categories ORDER BY sort_order;")
+            categories = cur.fetchall()
 
             cur.execute(
                 """
@@ -139,9 +245,14 @@ def kitab_detail(kitab_id):
             )
             originals = cur.fetchall()
     return render_template(
-        "kitab_detail.html", kitab=kitab, texts=texts, originals=originals, text_kinds=TEXT_KINDS
+        "kitab_detail.html",
+        kitab=kitab, categories=categories, texts=texts, originals=originals, text_kinds=TEXT_KINDS,
     )
 
+
+# -----------------------------------------------------------------------------
+# Texts (nested under a kitab for creation, top-level for edit/delete/verify)
+# -----------------------------------------------------------------------------
 
 @app.route("/kitabs/<int:kitab_id>/texts", methods=["POST"])
 def create_text(kitab_id):
@@ -190,49 +301,171 @@ def create_text(kitab_id):
     return redirect(url_for("kitab_detail", kitab_id=kitab_id))
 
 
+@app.route("/texts/<int:text_id>/edit", methods=["POST"])
+def edit_text(text_id):
+    kitab_id = int(request.form.get("kitab_id"))
+    language_code = request.form.get("language_code", "").strip()
+    position_ref = request.form.get("position_ref", "").strip()
+    content = request.form.get("content", "")
+
+    if not language_code or not position_ref or not content:
+        flash("language_code, position_ref, and content are required.", "error")
+        return redirect(url_for("kitab_detail", kitab_id=kitab_id))
+
+    with get_db_connection() as conn:
+        try:
+            with conn.cursor() as cur:
+                # content_checksum is NOT set here — editing `content` re-fires
+                # trg_texts_checksum (schema.sql) automatically.
+                cur.execute(
+                    """
+                    UPDATE texts
+                    SET language_code = %s, position_ref = %s, content = %s
+                    WHERE text_id = %s
+                    RETURNING content_checksum;
+                    """,
+                    (language_code, position_ref, content, text_id),
+                )
+                new_checksum = cur.fetchone()["content_checksum"]
+            conn.commit()
+            flash(f"Updated text_id={text_id} — checksum re-computed by trigger: {new_checksum}", "success")
+        except psycopg2.Error as e:
+            conn.rollback()
+            flash(f"Could not update text: {e.pgerror or e}", "error")
+    return redirect(url_for("kitab_detail", kitab_id=kitab_id))
+
+
+@app.route("/texts/<int:text_id>/delete", methods=["POST"])
+def delete_text(text_id):
+    kitab_id = int(request.form.get("kitab_id"))
+    with get_db_connection() as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT count(*) AS n FROM texts WHERE parent_text_id = %s;", (text_id,))
+                child_count = cur.fetchone()["n"]
+                if child_count > 0:
+                    flash(
+                        f"Cannot delete text_id={text_id}: {child_count} row(s) reference it as "
+                        f"parent_text_id (translations/tafsir derived from it). Delete those first.",
+                        "error",
+                    )
+                    return redirect(url_for("kitab_detail", kitab_id=kitab_id))
+
+                cur.execute("DELETE FROM texts WHERE text_id = %s;", (text_id,))
+            conn.commit()
+            flash(f"Deleted text_id={text_id}.", "success")
+        except psycopg2.Error as e:
+            conn.rollback()
+            flash(
+                f"Could not delete text: {e.pgerror or e} "
+                f"(it may still be referenced from fiqh_opinions).",
+                "error",
+            )
+    return redirect(url_for("kitab_detail", kitab_id=kitab_id))
+
+
+def _flash_verification_outcomes(outcomes, redirect_endpoint, **redirect_kwargs):
+    if not outcomes:
+        flash(
+            "No applicable pending Quran/Hadith original texts found to verify "
+            "(verification only applies to text_kind='original' rows in quran/hadith_collection kitabs).",
+            "error",
+        )
+        return redirect(url_for(redirect_endpoint, **redirect_kwargs))
+
+    matched = sum(1 for o in outcomes if o.result == "match")
+    summary = ", ".join(f"text_id={o.text_id} -> {o.result}" for o in outcomes)
+    flash(f"Verification run: {matched}/{len(outcomes)} matched and promoted to 'verified'. ({summary})", "success")
+    return redirect(url_for(redirect_endpoint, **redirect_kwargs))
+
+
+@app.route("/texts/<int:text_id>/verify", methods=["POST"])
+def verify_text(text_id):
+    with get_db_connection() as conn:
+        provider = verification.LocalFixtureReferenceProvider()
+        outcomes = verification.run(conn, provider, text_id=text_id, checked_by="dashboard")
+    return _flash_verification_outcomes(outcomes, "queue")
+
+
+@app.route("/kitabs/<int:kitab_id>/verify", methods=["POST"])
+def verify_kitab(kitab_id):
+    with get_db_connection() as conn:
+        provider = verification.LocalFixtureReferenceProvider()
+        outcomes = verification.run(conn, provider, kitab_id=kitab_id, checked_by="dashboard")
+    return _flash_verification_outcomes(outcomes, "queue")
+
+
 # -----------------------------------------------------------------------------
-# 2. Scholar verification queue
+# Authors
 # -----------------------------------------------------------------------------
 
-@app.route("/queue")
-def queue():
+@app.route("/authors")
+def authors():
     with get_db_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT t.text_id, t.kitab_id, k.title_en AS kitab_title, t.text_kind,
-                       t.language_code, t.position_ref, t.content, t.content_checksum, t.status
-                FROM texts t
-                JOIN kitabs k ON k.kitab_id = t.kitab_id
-                WHERE t.status = ANY(%s::text_status[])
-                ORDER BY t.status, k.title_en, t.position_ref;
-                """,
-                (QUEUE_STATUSES,),
+                SELECT author_id, name_en, name_ar, name_bn, birth_year_hijri, death_year_hijri, bio
+                FROM authors ORDER BY name_en;
+                """
             )
-            rows = cur.fetchall()
+            author_rows = cur.fetchall()
+    return render_template("authors.html", authors=author_rows)
 
-            queue_items = []
-            for row in rows:
+
+@app.route("/authors", methods=["POST"])
+def create_author():
+    fields = {
+        "name_en": request.form.get("name_en", "").strip(),
+        "name_ar": request.form.get("name_ar", "").strip() or None,
+        "name_bn": request.form.get("name_bn", "").strip() or None,
+        "birth_year_hijri": request.form.get("birth_year_hijri", "").strip() or None,
+        "death_year_hijri": request.form.get("death_year_hijri", "").strip() or None,
+        "bio": request.form.get("bio", "").strip() or None,
+    }
+    if not fields["name_en"]:
+        flash("name_en is required.", "error")
+        return redirect(url_for("authors"))
+
+    with get_db_connection() as conn:
+        try:
+            with conn.cursor() as cur:
                 cur.execute(
                     """
-                    SELECT vl.verification_id, vl.result, vl.similarity_score, vl.diff_summary,
-                           vl.checked_at, vs.name AS source_name
-                    FROM verification_log vl
-                    JOIN verification_sources vs ON vs.source_id = vl.source_id
-                    WHERE vl.text_id = %s
-                    ORDER BY vl.checked_at DESC;
+                    INSERT INTO authors (name_en, name_ar, name_bn, birth_year_hijri, death_year_hijri, bio)
+                    VALUES (%(name_en)s, %(name_ar)s, %(name_bn)s, %(birth_year_hijri)s, %(death_year_hijri)s, %(bio)s)
+                    RETURNING author_id;
                     """,
-                    (row["text_id"],),
+                    fields,
                 )
-                item = dict(row)
-                item["verification_log"] = cur.fetchall()
-                queue_items.append(item)
+                author_id = cur.fetchone()["author_id"]
+            conn.commit()
+            flash(f"Created author '{fields['name_en']}' (author_id={author_id}).", "success")
+        except psycopg2.Error as e:
+            conn.rollback()
+            flash(f"Could not create author: {e.pgerror or e}", "error")
+    return redirect(url_for("authors"))
 
-            cur.execute("SELECT scholar_id, name_en, name_bn FROM scholars WHERE is_active ORDER BY name_en;")
-            scholars = cur.fetchall()
-    return render_template(
-        "queue.html", queue_items=queue_items, scholars=scholars, decisions=APPROVAL_DECISIONS
-    )
+
+# -----------------------------------------------------------------------------
+# Scholars
+# -----------------------------------------------------------------------------
+
+@app.route("/scholars")
+def scholars():
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT s.scholar_id, s.name_en, s.name_bn, s.credentials, s.affiliation,
+                       s.contact_email, s.is_active,
+                       (SELECT count(*) FROM scholar_approvals sa WHERE sa.scholar_id = s.scholar_id) AS approval_count
+                FROM scholars s
+                ORDER BY s.name_en;
+                """
+            )
+            scholar_rows = cur.fetchall()
+    return render_template("scholars.html", scholars=scholar_rows)
 
 
 @app.route("/scholars", methods=["POST"])
@@ -246,7 +479,7 @@ def create_scholar():
     }
     if not fields["name_en"]:
         flash("নাম (name_en) আবশ্যক।", "error")
-        return redirect(url_for("queue"))
+        return redirect(url_for("scholars"))
 
     with get_db_connection() as conn:
         try:
@@ -265,7 +498,75 @@ def create_scholar():
         except psycopg2.Error as e:
             conn.rollback()
             flash(f"স্কলার যোগ করা যায়নি: {e.pgerror or e}", "error")
-    return redirect(url_for("queue"))
+    return redirect(url_for("scholars"))
+
+
+@app.route("/scholars/<int:scholar_id>/toggle", methods=["POST"])
+def toggle_scholar(scholar_id):
+    with get_db_connection() as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE scholars SET is_active = NOT is_active WHERE scholar_id = %s RETURNING is_active;",
+                    (scholar_id,),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    flash(f"No scholar with scholar_id={scholar_id}.", "error")
+                    return redirect(url_for("scholars"))
+                new_state = row["is_active"]
+            conn.commit()
+            flash(f"scholar_id={scholar_id} is now {'active' if new_state else 'inactive'}.", "success")
+        except psycopg2.Error as e:
+            conn.rollback()
+            flash(f"Could not toggle scholar: {e.pgerror or e}", "error")
+    return redirect(url_for("scholars"))
+
+
+# -----------------------------------------------------------------------------
+# Scholar verification queue
+# -----------------------------------------------------------------------------
+
+@app.route("/queue")
+def queue():
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT t.text_id, t.kitab_id, k.title_en AS kitab_title, k.kitab_type,
+                       t.text_kind, t.language_code, t.position_ref, t.content, t.content_checksum, t.status
+                FROM texts t
+                JOIN kitabs k ON k.kitab_id = t.kitab_id
+                WHERE t.status = ANY(%s::text_status[])
+                ORDER BY t.status, k.title_en, t.position_ref;
+                """,
+                (QUEUE_STATUSES,),
+            )
+            rows = cur.fetchall()
+
+            queue_items = []
+            for row in rows:
+                cur.execute(
+                    """
+                    SELECT vl.verification_id, vl.result, vl.similarity_score, vl.diff_summary,
+                           vl.checked_at, vl.checked_by, vs.name AS source_name
+                    FROM verification_log vl
+                    JOIN verification_sources vs ON vs.source_id = vl.source_id
+                    WHERE vl.text_id = %s
+                    ORDER BY vl.checked_at DESC;
+                    """,
+                    (row["text_id"],),
+                )
+                item = dict(row)
+                item["verification_log"] = cur.fetchall()
+                item["verifiable"] = row["text_kind"] == "original" and row["kitab_type"] in ("quran", "hadith_collection")
+                queue_items.append(item)
+
+            cur.execute("SELECT scholar_id, name_en, name_bn FROM scholars WHERE is_active ORDER BY name_en;")
+            scholars_active = cur.fetchall()
+    return render_template(
+        "queue.html", queue_items=queue_items, scholars=scholars_active, decisions=APPROVAL_DECISIONS
+    )
 
 
 @app.route("/approvals", methods=["POST"])

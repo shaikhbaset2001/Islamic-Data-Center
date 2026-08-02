@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Kitabs — Islamic Data Center{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>Kitabs</h1>
+</div>
+
+<div class="card">
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Category</th><th>Slug</th><th>Title (EN)</th><th>Title (AR)</th><th>Type</th><th>Texts</th></tr>
+    </thead>
+    <tbody>
+      {% for k in kitabs %}
+      <tr>
+        <td><a href="{{ url_for('kitab_detail', kitab_id=k.kitab_id) }}">{{ k.kitab_id }}</a></td>
+        <td>{{ k.category_name_en }}</td>
+        <td><code>{{ k.slug }}</code></td>
+        <td><a href="{{ url_for('kitab_detail', kitab_id=k.kitab_id) }}">{{ k.title_en }}</a></td>
+        <td class="arabic">{{ k.title_ar or '' }}</td>
+        <td>{{ k.kitab_type }}</td>
+        <td>{{ k.text_count }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7">No kitabs yet — create one below.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Create a new kitab</h2>
+  <form method="post" action="{{ url_for('create_kitab') }}">
+    <fieldset>
+      <div class="form-row">
+        <label>Category
+          <select name="category_id" required>
+            <option value="" disabled selected>-- select --</option>
+            {% for c in categories %}
+            <option value="{{ c.category_id }}">{{ c.name_en }} ({{ c.name_bn }})</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Slug <input type="text" name="slug" required placeholder="e.g. sahih-bukhari"></label>
+        <label>Kitab type <input type="text" name="kitab_type" required placeholder="quran | hadith_collection | fiqh_manual | ..."></label>
+      </div>
+      <div class="form-row">
+        <label>Title (EN) <input type="text" name="title_en" required></label>
+        <label>Title (AR) <input type="text" name="title_ar" class="arabic"></label>
+        <label>Title (BN) <input type="text" name="title_bn"></label>
+      </div>
+      <label>Description<br><textarea name="description" rows="3"></textarea></label>
+      <button type="submit">Create kitab</button>
+    </fieldset>
+  </form>
+</div>
+{% endblock %}

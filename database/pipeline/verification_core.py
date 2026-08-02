@@ -131,12 +131,16 @@ def fetch_pending_originals(conn, text_id: Optional[int] = None, kitab_id: Optio
 
 
 def get_verification_source_id(conn, name: str) -> int:
-    with conn.cursor() as cur:
+    # Explicit RealDictCursor regardless of the connection's default cursor
+    # factory (verify_pipeline.py's CLI connection uses a plain tuple
+    # cursor; the dashboard's pooled connection defaults to RealDictCursor)
+    # so `row["source_id"]` works the same for both callers.
+    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         cur.execute("SELECT source_id FROM verification_sources WHERE name = %s", (name,))
         row = cur.fetchone()
         if row is None:
             raise RuntimeError(f"verification_sources row '{name}' not found — seed it first")
-        return row[0]
+        return row["source_id"]
 
 
 def run(

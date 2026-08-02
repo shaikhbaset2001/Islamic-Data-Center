@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Overview — Islamic Data Center{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>Overview</h1>
+  <p class="subtitle">Live counts from the database — nothing on this page is hardcoded.</p>
+</div>
+
+<div class="stat-grid">
+  <div class="stat-card">
+    <span class="stat-value">{{ kitab_count }}</span>
+    <span class="stat-label">Kitabs</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-value">{{ text_count }}</span>
+    <span class="stat-label">Texts</span>
+    <div class="stat-breakdown">
+      {% for s in all_statuses %}
+      <span><span class="status status-{{ s }}">{{ s }}</span> {{ status_counts.get(s, 0) }}</span>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="stat-card">
+    <span class="stat-value">{{ scholar_count }}</span>
+    <span class="stat-label">Scholars</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-value">{{ approval_count }}</span>
+    <span class="stat-label">Scholar approvals recorded</span>
+  </div>
+</div>
+
+<div class="card">
+  <p><a href="{{ url_for('kitabs') }}">Manage kitabs &rarr;</a></p>
+  <p><a href="{{ url_for('queue') }}">Open the verification queue &rarr;</a></p>
+  <p><a href="{{ url_for('scholars') }}">Manage scholars &rarr;</a></p>
+  <p><a href="{{ url_for('authors') }}">Manage authors &rarr;</a></p>
+</div>
+{% endblock %}

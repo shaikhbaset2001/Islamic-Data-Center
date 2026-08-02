@@ -1,28 +1,20 @@
 {% extends "base.html" %}
 {% block title %}যাচাই সারি — Islamic Data Center{% endblock %}
 {% block content %}
-<h1>স্কলার যাচাই সারি (Scholar Verification Queue)</h1>
-<p class="muted"><small>স্ট্যাটাস pending, verified, বা needs_review থাকা সব টেক্সট এখানে দেখানো হয়। অনুমোদনের পর (published/rejected) টেক্সট এই তালিকা থেকে সরে যাবে।</small></p>
-
-<h2>নতুন স্কলার যোগ করুন (Quick-add scholar)</h2>
-<form method="post" action="{{ url_for('create_scholar') }}">
-  <fieldset>
-    <label>নাম (EN) <input type="text" name="name_en" required></label>
-    <label>নাম (বাংলা) <input type="text" name="name_bn"></label>
-    <label>যোগ্যতা <input type="text" name="credentials"></label>
-    <label>প্রতিষ্ঠান <input type="text" name="affiliation"></label>
-    <label>ইমেইল <input type="email" name="contact_email"></label>
-    <button type="submit">স্কলার যোগ করুন</button>
-  </fieldset>
-</form>
+<div class="page-header">
+  <h1>স্কলার যাচাই সারি (Scholar Verification Queue)</h1>
+  <p class="subtitle">স্ট্যাটাস pending, verified, বা needs_review থাকা সব টেক্সট এখানে দেখানো হয়। অনুমোদনের পর (published/rejected) টেক্সট এই তালিকা থেকে সরে যাবে।</p>
+</div>
 
 {% if not scholars %}
-<p class="flash error">এখনো কোনো সক্রিয় স্কলার নেই — অনুমোদন জমা দেওয়ার আগে উপরে একজন স্কলার যোগ করুন।</p>
+<div class="card">
+  <p class="flash error">এখনো কোনো সক্রিয় স্কলার নেই — <a href="{{ url_for('scholars') }}">এখানে একজন স্কলার যোগ করুন</a>, তারপর অনুমোদন জমা দিন।</p>
+</div>
 {% endif %}
 
 <h2>সারি ({{ queue_items|length }})</h2>
 {% for item in queue_items %}
-<div style="border:1px solid #ddd; border-radius:6px; padding:1rem; margin-bottom:1.5rem;">
+<div class="card">
   <h3>
     #{{ item.text_id }} — {{ item.kitab_title }} ({{ item.position_ref }}, {{ item.text_kind }}, {{ item.language_code }})
     <span class="status status-{{ item.status }}">{{ item.status }}</span>
@@ -30,16 +22,25 @@
   <p class="{{ 'arabic' if item.language_code == 'ar' else '' }}">{{ item.content }}</p>
   <p><small class="muted">checksum: <code>{{ item.content_checksum }}</code></small></p>
 
+  {% if item.verifiable %}
+  <form method="post" action="{{ url_for('verify_text', text_id=item.text_id) }}" class="inline">
+    <button type="submit" class="secondary">Run verification</button>
+  </form>
+  {% else %}
+  <p><small class="muted">Verification only applies to original Quran/Hadith texts — not applicable here.</small></p>
+  {% endif %}
+
   <h4>যাচাই ইতিহাস (verification_log)</h4>
   {% if item.verification_log %}
   <table>
-    <thead><tr><th>উৎস (Source)</th><th>ফলাফল (Result)</th><th>সাদৃশ্য (Similarity)</th><th>সময়</th><th>ডিফ (Diff)</th></tr></thead>
+    <thead><tr><th>উৎস (Source)</th><th>ফলাফল (Result)</th><th>সাদৃশ্য (Similarity)</th><th>চালক</th><th>সময়</th><th>ডিফ (Diff)</th></tr></thead>
     <tbody>
       {% for v in item.verification_log %}
       <tr>
         <td>{{ v.source_name }}</td>
         <td class="result-{{ v.result }}">{{ v.result }}</td>
         <td>{{ v.similarity_score }}</td>
+        <td><small class="muted">{{ v.checked_by }}</small></td>
         <td><small class="muted">{{ v.checked_at }}</small></td>
         <td>{% if v.diff_summary %}<div class="diff-summary">{{ v.diff_summary }}</div>{% else %}—{% endif %}</td>
       </tr>
@@ -47,32 +48,34 @@
     </tbody>
   </table>
   {% else %}
-  <p><small class="muted">এই টেক্সটের জন্য এখনো verify_pipeline.py চালানো হয়নি।</small></p>
+  <p><small class="muted">এই টেক্সটের জন্য এখনো কোনো যাচাই চালানো হয়নি।</small></p>
   {% endif %}
 
   <h4>সিদ্ধান্ত জমা দিন (Submit scholar_approvals)</h4>
   <form method="post" action="{{ url_for('create_approval') }}">
     <input type="hidden" name="text_id" value="{{ item.text_id }}">
-    <label>স্কলার
-      <select name="scholar_id" required>
-        <option value="" disabled selected>-- নির্বাচন করুন --</option>
-        {% for s in scholars %}
-        <option value="{{ s.scholar_id }}">{{ s.name_bn or s.name_en }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <label>সিদ্ধান্ত
-      <select name="decision" required>
-        <option value="approved">অনুমোদিত (approved)</option>
-        <option value="rejected">প্রত্যাখ্যাত (rejected)</option>
-        <option value="needs_review">পুনর্বিবেচনা প্রয়োজন (needs_review)</option>
-      </select>
-    </label><br><br>
-    <label>মন্তব্য (notes)<br><textarea name="notes" rows="2" cols="60"></textarea></label><br><br>
+    <div class="form-row">
+      <label>স্কলার
+        <select name="scholar_id" required>
+          <option value="" disabled selected>-- নির্বাচন করুন --</option>
+          {% for s in scholars %}
+          <option value="{{ s.scholar_id }}">{{ s.name_bn or s.name_en }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>সিদ্ধান্ত
+        <select name="decision" required>
+          <option value="approved">অনুমোদিত (approved)</option>
+          <option value="rejected">প্রত্যাখ্যাত (rejected)</option>
+          <option value="needs_review">পুনর্বিবেচনা প্রয়োজন (needs_review)</option>
+        </select>
+      </label>
+    </div>
+    <label>মন্তব্য (notes)<br><textarea name="notes" rows="2"></textarea></label>
     <button type="submit">জমা দিন</button>
   </form>
 </div>
 {% else %}
-<p>সারি খালি — pending/verified/needs_review অবস্থায় কোনো টেক্সট নেই।</p>
+<div class="card"><p>সারি খালি — pending/verified/needs_review অবস্থায় কোনো টেক্সট নেই।</p></div>
 {% endfor %}
 {% endblock %}
